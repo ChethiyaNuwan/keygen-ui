@@ -15,6 +15,11 @@
 # Docker's embedded DNS to resolve a hostname to the WRONG container. A
 # specific name avoids that regardless of which service ends up needing
 # the shared network later.
+#
+# Each service also has an explicit `container_name` equal to its service
+# name, so `docker logs keygen-web` / `docker exec -it keygen-postgres ...`
+# work without the compose project prefix. (A fixed container_name means a
+# service can't be scaled with `--scale`; none of these are meant to be.)
 
 name: keygen
 
@@ -37,6 +42,7 @@ services:
   #      tells you how to fix it by hand.
   # Only a genuinely empty database with no marker actually runs setup.
   keygen-setup:
+    container_name: keygen-setup
     image: keygen/api:latest
     restart: "no"
     # The image runs as a non-root `keygen` user by default, but named
@@ -97,6 +103,7 @@ services:
       - keygen_setup_marker:/setup-data
 
   keygen-web:
+    container_name: keygen-web
     image: keygen/api:latest
     command: web
     restart: unless-stopped
@@ -129,6 +136,7 @@ services:
       AWS_FORCE_PATH_STYLE: "true"
 
   keygen-worker:
+    container_name: keygen-worker
     image: keygen/api:latest
     command: worker
     restart: unless-stopped
@@ -182,6 +190,7 @@ services:
   # route is server-only, so it can read it fresh on every request — no
   # rebuild needed to change it).
   keygen-ui:
+    container_name: keygen-ui
     build:
       context: ../..
       dockerfile: Dockerfile
@@ -200,6 +209,7 @@ services:
     # this file that has no `ports:` section.
 
   keygen-postgres:
+    container_name: keygen-postgres
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
@@ -215,6 +225,7 @@ services:
       retries: 5
 
   keygen-redis:
+    container_name: keygen-redis
     image: redis:7-alpine
     restart: unless-stopped
     command: redis-server --appendonly yes
