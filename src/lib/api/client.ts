@@ -159,6 +159,13 @@ export class KeygenClient {
         });
       }
 
+      // Keygen reports a list's size under links.meta ({ pages, count }),
+      // never a top-level meta; every screen reads meta.count, so surface it
+      // there instead of each caller falling back to the page length.
+      if (data && !data.meta && data.links?.meta) {
+        data.meta = { ...data.links.meta };
+      }
+
       return data;
     } catch (error) {
       // Re-throw our own error types unchanged
@@ -327,12 +334,13 @@ export class KeygenClient {
   buildPaginationParams(options: PaginationOptions = {}) {
     const params: Record<string, unknown> = {};
 
-    if (options.limit) {
-      params.limit = options.limit;
-    }
-
     if (options.page) {
       params.page = options.page;
+    } else if (options.limit) {
+      // Sent as the first page rather than ?limit=: Keygen returns the same
+      // rows either way, but only a paged request comes back with a count,
+      // which the "limit: 1" stats queries exist to read.
+      params.page = { size: options.limit, number: 1 };
     }
 
     return params;
