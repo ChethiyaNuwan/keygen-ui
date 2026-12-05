@@ -15,6 +15,17 @@ const COOKIE_OPTIONS = {
   maxAge: SESSION_TTL_SECONDS, // the token itself expires then too
 }
 
+/** Keygen's URL for a token, with the account prefix in multiplayer mode. */
+function tokenUrl(tokenId: string): string | null {
+  const apiUrl = process.env.NEXT_PUBLIC_KEYGEN_API_URL
+  if (!apiUrl) return null
+  const singleplayer = process.env.NEXT_PUBLIC_KEYGEN_SINGLEPLAYER === 'true'
+  const accountId = process.env.NEXT_PUBLIC_KEYGEN_ACCOUNT_ID
+  if (!singleplayer && !accountId) return null
+  const prefix = singleplayer ? '' : `/accounts/${encodeURIComponent(accountId!)}`
+  return `${apiUrl}${prefix}/tokens/${encodeURIComponent(tokenId)}`
+}
+
 // GET — whether a token exists, and its Keygen id so Settings can tell this
 // session from the others. Never the token itself.
 export async function GET() {
@@ -56,12 +67,12 @@ export async function DELETE() {
   const cookieStore = await cookies()
   const token = cookieStore.get(COOKIE_NAME)?.value
   const tokenId = cookieStore.get(ID_COOKIE_NAME)?.value
-  const apiUrl = process.env.NEXT_PUBLIC_KEYGEN_API_URL
+  const url = tokenId ? tokenUrl(tokenId) : null
 
-  if (token && tokenId && apiUrl) {
+  if (token && url) {
     // Best effort: an already expired or revoked token is fine, and
     // signing out must not fail because Keygen is unreachable.
-    await nodeFetch(`${apiUrl}/tokens/${encodeURIComponent(tokenId)}`, {
+    await nodeFetch(url, {
       method: 'DELETE',
       headers: {
         Authorization: `Bearer ${token}`,
