@@ -23,6 +23,11 @@
 
 name: keygen
 
+# The Keygen API image, pinned. `latest` moved under a running install on
+# any `docker compose pull`, without the migrations that release needs (see
+# keygen-migrate). Upgrade by changing this tag - see README "Upgrades".
+x-keygen-image: &keygen-image keygen/api:v1.7.5
+
 services:
   # One-shot bootstrap, gated so it only ever does real work exactly once.
   #
@@ -43,7 +48,7 @@ services:
   # Only a genuinely empty database with no marker actually runs setup.
   keygen-setup:
     container_name: keygen-setup
-    image: keygen/api:latest
+    image: *keygen-image
     restart: "no"
     # The image runs as a non-root `keygen` user by default, but named
     # volumes are root-owned until something chowns them — without this,
@@ -102,13 +107,43 @@ services:
     volumes:
       - keygen_setup_marker:/setup-data
 
+  # Applies pending database migrations on every start, after setup and
+  # before the API or worker boot. A no-op when the schema is current (a
+  # fresh setup loads the current schema); after a new image tag it brings
+  # the database up to it, which the web and worker otherwise boot against
+  # half-migrated. `release` is the image's entrypoint name for
+  # `rails db:migrate` (`migrate` is not recognized).
+  keygen-migrate:
+    container_name: keygen-migrate
+    image: *keygen-image
+    command: release
+    restart: "no"
+    depends_on:
+      keygen-setup:
+        condition: service_completed_successfully
+      keygen-postgres:
+        condition: service_healthy
+      keygen-redis:
+        condition: service_healthy
+    environment:
+      KEYGEN_EDITION: ${KEYGEN_EDITION}
+      KEYGEN_MODE: ${KEYGEN_MODE}
+      KEYGEN_ACCOUNT_ID: ${KEYGEN_ACCOUNT_ID}
+      KEYGEN_HOST: ${KEYGEN_HOST}
+      SECRET_KEY_BASE: ${SECRET_KEY_BASE}
+      ENCRYPTION_DETERMINISTIC_KEY: ${ENCRYPTION_DETERMINISTIC_KEY}
+      ENCRYPTION_PRIMARY_KEY: ${ENCRYPTION_PRIMARY_KEY}
+      ENCRYPTION_KEY_DERIVATION_SALT: ${ENCRYPTION_KEY_DERIVATION_SALT}
+      DATABASE_URL: postgres://${KEYGEN_DB_USER}:${KEYGEN_DB_PASSWORD}@keygen-postgres:5432/${KEYGEN_DB_NAME}
+      REDIS_URL: redis://keygen-redis:6379
+
   keygen-web:
     container_name: keygen-web
-    image: keygen/api:latest
+    image: *keygen-image
     command: web
     restart: unless-stopped
     depends_on:
-      keygen-setup:
+      keygen-migrate:
         condition: service_completed_successfully
       keygen-postgres:
         condition: service_healthy
@@ -137,11 +172,11 @@ services:
 
   keygen-worker:
     container_name: keygen-worker
-    image: keygen/api:latest
+    image: *keygen-image
     command: worker
     restart: unless-stopped
     depends_on:
-      keygen-setup:
+      keygen-migrate:
         condition: service_completed_successfully
       keygen-postgres:
         condition: service_healthy
