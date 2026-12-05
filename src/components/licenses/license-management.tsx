@@ -63,6 +63,7 @@ import { ConfirmDialog } from '@/components/shared/confirm-dialog'
 import { EditLicenseDialog } from './edit-license-dialog'
 import { LicenseDetailsDialog } from './license-details-dialog'
 import { GenerateActivationTokenDialog } from './generate-activation-token-dialog'
+import { licenseActions } from '@/lib/licenses/actions'
 
 const SEARCH_DEBOUNCE_MS = 300
 
@@ -534,14 +535,15 @@ export function LicenseManagement() {
                             <Download className="mr-2 h-4 w-4" />
                             Generate Token
                           </DropdownMenuItem>
-                          {license.attributes.status === 'ACTIVE' ? (
+                          {licenseActions(license).suspend && (
                             <DropdownMenuItem
                               onClick={() => handleSuspendLicense(license)}
                             >
                               <Pause className="mr-2 h-4 w-4" />
                               Suspend
                             </DropdownMenuItem>
-                          ) : (
+                          )}
+                          {licenseActions(license).reinstate && (
                             <DropdownMenuItem
                               onClick={() => handleReinstateLicense(license)}
                             >
@@ -549,7 +551,7 @@ export function LicenseManagement() {
                               Reinstate
                             </DropdownMenuItem>
                           )}
-                          {license.attributes.status === 'EXPIRED' && (
+                          {licenseActions(license).renew && (
                             <DropdownMenuItem
                               onClick={() => handleRenewLicense(license)}
                             >
