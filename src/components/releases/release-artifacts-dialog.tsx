@@ -32,6 +32,7 @@ import { Upload, Download, Trash2, FileArchive, Loader2, RefreshCw } from 'lucid
 import { getKeygenApi } from '@/lib/api'
 import { Release, ReleaseArtifact, ArtifactStatus } from '@/lib/types/keygen'
 import { toast } from 'sonner'
+import { getErrorMessage, isUnprocessableEntityError } from '@/lib/utils/error-guards'
 import { handleLoadError, handleCrudError } from '@/lib/utils/error-handling'
 
 interface ReleaseArtifactsDialogProps {
@@ -211,6 +212,15 @@ export function ReleaseArtifactsDialog({ release, open, onOpenChange }: ReleaseA
       pollArtifactStatus(artifact.id)
       loadArtifacts()
     } catch (error: unknown) {
+      // Keygen keeps an artifact's filename on its release for good - a
+      // failed or deleted (yanked) artifact still holds it - so its bare
+      // "already exists" needs saying what to do instead.
+      if (isUnprocessableEntityError(error) && /already exists/i.test(getErrorMessage(error))) {
+        toast.error(`${file.name} is already on this release`, {
+          description: 'Keygen keeps every artifact filename, even failed or deleted ones. Rename the file, or upload it to a new release version.',
+        })
+        return
+      }
       handleCrudError(error, 'create', 'artifact', {
         customMessage: error instanceof Error ? error.message : undefined,
       })
