@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Webhook as WebhookIcon, Calendar, Info, Activity, TestTube, Copy, Trash2 } from 'lucide-react'
+import { Webhook as WebhookIcon, Calendar, Info, Activity, Copy, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { handleLoadError, handleCrudError } from '@/lib/utils/error-handling'
 import { formatDateTime } from '@/lib/utils/format'
@@ -89,19 +89,6 @@ export function WebhookDetailsDialog({
       })
     } finally {
       setDeleting(false)
-    }
-  }
-
-  const handleTestWebhook = async () => {
-    try {
-      await api.webhooks.test(webhook.id)
-      toast.success('Test webhook sent successfully')
-      // Refresh deliveries to show the test event
-      loadWebhookDeliveries()
-    } catch (error: unknown) {
-      handleCrudError(error, 'update', 'Webhook', {
-        customMessage: 'Failed to send test webhook'
-      })
     }
   }
 
@@ -230,19 +217,6 @@ export function WebhookDetailsDialog({
                   </div>
                 ))}
               </div>
-            </CardContent>
-          </Card>
-
-          {/* Actions */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Actions</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <Button onClick={handleTestWebhook} className="gap-2">
-                <TestTube className="h-4 w-4" />
-                Send Test Webhook
-              </Button>
             </CardContent>
           </Card>
 

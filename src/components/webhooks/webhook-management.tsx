@@ -8,7 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Badge } from '@/components/ui/badge'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Plus, MoreHorizontal, Webhook as WebhookIcon, Trash2, Edit, Eye, TestTube } from 'lucide-react'
+import { Plus, MoreHorizontal, Webhook as WebhookIcon, Trash2, Edit, Eye } from 'lucide-react'
 import { toast } from 'sonner'
 import { handleLoadError, handleCrudError } from '@/lib/utils/error-handling'
 import { formatDate } from '@/lib/utils/format'
@@ -58,17 +58,6 @@ export function WebhookManagement() {
   } = usePaginatedList<Webhook>({
     fetcher: fetchWebhooks,
   })
-
-  const handleTestWebhook = async (webhook: Webhook) => {
-    try {
-      await api.webhooks.test(webhook.id)
-      toast.success('Test webhook sent successfully')
-    } catch (error: unknown) {
-      handleCrudError(error, 'update', 'Webhook', {
-        customMessage: 'Failed to send test webhook'
-      })
-    }
-  }
 
   const handleEdit = (webhook: Webhook) => {
     setSelectedWebhook(webhook)
@@ -196,10 +185,6 @@ export function WebhookManagement() {
                           <DropdownMenuItem onClick={() => handleViewDetails(webhook)} className="gap-2">
                             <Eye className="h-4 w-4" />
                             View Details
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => handleTestWebhook(webhook)} className="gap-2">
-                            <TestTube className="h-4 w-4" />
-                            Send Test
                           </DropdownMenuItem>
                           <DropdownMenuItem onClick={() => handleEdit(webhook)} className="gap-2">
                             <Edit className="h-4 w-4" />
