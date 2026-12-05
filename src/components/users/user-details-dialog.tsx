@@ -66,7 +66,13 @@ export function UserDetailsDialog({ user, open, onOpenChange }: UserDetailsDialo
     if (open) {
       setLicensesLoaded(false)
       setMachinesLoaded(false)
+      // Licenses is the tab the dialog opens on, and Tabs' onValueChange
+      // fires only on a switch, so handleTabChange never loaded it: every
+      // user showed "No licenses owned by this user" until you switched
+      // tabs and back.
+      loadLicenses()
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, user.id])
 
   const handleTabChange = (tab: string) => {
