@@ -84,6 +84,13 @@ export function LicenseManagement() {
   const setFilter = <K extends keyof LicenseListState>(key: K, value: LicenseListState[K]) =>
     setListState(prev => ({ ...prev, [key]: value }))
   const filtersActive = activeFilterCount(listState)
+  // Links such as /licenses?expires=30d (from the dashboard) open filtered.
+  // Read after mount: the server render has no URL to read.
+  useEffect(() => {
+    const expires = new URLSearchParams(window.location.search).get('expires')
+    const option = EXPIRY_OPTIONS.find((o) => o.value === expires && o.value !== 'any')
+    if (option) setListState(prev => ({ ...prev, expiry: option.value }))
+  }, [])
   // Choices for the Product and Owner filters
   const [productOptions, setProductOptions] = useState<Product[]>([])
   const [ownerOptions, setOwnerOptions] = useState<User[]>([])
