@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import https from 'https'
 import nodeFetch from 'node-fetch'
+import { internalHostHeaders } from '@/lib/server/keygen-upstream'
 
 const KEYGEN_API_URL = process.env.NEXT_PUBLIC_KEYGEN_API_URL
 if (!KEYGEN_API_URL) {
@@ -94,10 +95,7 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   }
 
   // Internal direct-to-`web` mode only — see KEYGEN_INTERNAL_HOST above.
-  if (KEYGEN_INTERNAL_HOST) {
-    headers['Host'] = KEYGEN_INTERNAL_HOST
-    headers['X-Forwarded-Proto'] = 'https'
-  }
+  Object.assign(headers, internalHostHeaders(KEYGEN_INTERNAL_HOST))
 
   // Forward Prefer (e.g. no-redirect / no-download for artifact presigned URLs)
   const prefer = request.headers.get('prefer')
