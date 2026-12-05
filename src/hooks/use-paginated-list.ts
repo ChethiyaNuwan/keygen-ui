@@ -1,5 +1,6 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { KeygenListResponse } from '@/lib/types/keygen'
+import { latestRequestGate } from '@/lib/utils/latest-request'
 
 const DEFAULT_PAGE_SIZE = 25
 
@@ -30,9 +31,15 @@ export function usePaginatedList<T>({ fetcher, pageSize: initialPageSize = DEFAU
   const [totalCount, setTotalCount] = useState(0)
   const [loading, setLoading] = useState(true)
 
+  // A filter or search change starts a new request while the old one may
+  // still be in flight; only the newest may fill the table.
+  const gate = useRef(latestRequestGate())
+
   const load = useCallback(async () => {
+    const ticket = gate.current.begin()
     setLoading(true)
     const response = await fetcher(page, pageSize)
+    if (!gate.current.isLatest(ticket)) return
     setData(response.data || [])
     setTotalCount(response.meta?.count ?? response.data?.length ?? 0)
     setLoading(false)
