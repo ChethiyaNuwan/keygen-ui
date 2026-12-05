@@ -36,7 +36,7 @@ import {
   MoreVertical,
   Key,
   Calendar,
-  Users,
+  CalendarClock,
   Activity,
   Pause,
   Play,
@@ -64,6 +64,7 @@ import { EditLicenseDialog } from './edit-license-dialog'
 import { LicenseDetailsDialog } from './license-details-dialog'
 import { GenerateActivationTokenDialog } from './generate-activation-token-dialog'
 import { licenseActions } from '@/lib/licenses/actions'
+import { formatSeats, licenseSeats } from '@/lib/licenses/seats'
 
 const SEARCH_DEBOUNCE_MS = 300
 
@@ -83,7 +84,7 @@ export function LicenseManagement() {
   const debouncedSearch = useDebounce(searchTerm, SEARCH_DEBOUNCE_MS)
 
   // Account-wide counts for the stats cards (independent of the current page/search)
-  const [accountStats, setAccountStats] = useState({ active: 0, expired: 0, loading: true })
+  const [accountStats, setAccountStats] = useState({ active: 0, expired: 0, expiringSoon: 0, loading: true })
 
   const api = getKeygenApi()
 
@@ -182,13 +183,15 @@ export function LicenseManagement() {
   const loadAccountStats = useCallback(async () => {
     try {
       setAccountStats(prev => ({ ...prev, loading: true }))
-      const [activeResponse, expiredResponse] = await Promise.all([
+      const [activeResponse, expiredResponse, expiringResponse] = await Promise.all([
         api.licenses.list({ limit: 1, status: 'ACTIVE' }),
         api.licenses.list({ limit: 1, status: 'EXPIRED' }),
+        api.licenses.list({ limit: 1, expiresWithin: '30d' }),
       ])
       setAccountStats({
         active: activeResponse.meta?.count ?? 0,
         expired: expiredResponse.meta?.count ?? 0,
+        expiringSoon: expiringResponse.meta?.count ?? 0,
         loading: false,
       })
     } catch {
@@ -317,9 +320,6 @@ export function LicenseManagement() {
     searchInputRef.current?.focus()
   }
 
-  // Usage has no server-side aggregate — sum from the currently loaded page only.
-  const pageUsage = licenses.reduce((acc, l) => acc + (l.attributes.uses || 0), 0)
-
   return (
     <div className="space-y-6 px-4 lg:px-6">
       {/* Header */}
@@ -349,12 +349,15 @@ export function LicenseManagement() {
         </Card>
         <Card>
           <CardHeader className="flex min-h-[3.25rem] flex-row items-start justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Active</CardTitle>
+            <CardTitle className="text-sm font-medium">In use</CardTitle>
             <Activity className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{accountStats.loading ? '...' : accountStats.active}</div>
-            <p className="text-xs text-muted-foreground">Currently active licenses</p>
+            {/* Keygen's ACTIVE filter: created, validated or checked out in the
+                last 90 days. It is not the ACTIVE status, so it includes
+                expired and suspended licenses that are still being used. */}
+            <p className="text-xs text-muted-foreground">Created or used in the last 90 days</p>
           </CardContent>
         </Card>
         <Card>
@@ -369,12 +372,12 @@ export function LicenseManagement() {
         </Card>
         <Card>
           <CardHeader className="flex min-h-[3.25rem] flex-row items-start justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Usage (this page)</CardTitle>
-            <Users className="h-4 w-4 text-muted-foreground" />
+            <CardTitle className="text-sm font-medium">Expiring in 30 days</CardTitle>
+            <CalendarClock className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{pageUsage}</div>
-            <p className="text-xs text-muted-foreground">Activations on the current page</p>
+            <div className="text-2xl font-bold">{accountStats.loading ? '...' : accountStats.expiringSoon}</div>
+            <p className="text-xs text-muted-foreground">Due for renewal soon</p>
           </CardContent>
         </Card>
       </div>
@@ -455,7 +458,7 @@ export function LicenseManagement() {
                 <TableHead className="pl-6">License Key</TableHead>
                 <TableHead>Name</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead>Usage</TableHead>
+                <TableHead>Seats</TableHead>
                 <TableHead>Expiry</TableHead>
                 <TableHead>Created</TableHead>
                 <TableHead className="w-[70px] pr-6">Actions</TableHead>
@@ -493,12 +496,17 @@ export function LicenseManagement() {
                       </StatusBadge>
                     </TableCell>
                     <TableCell>
-                      <span className="tabular-nums">
-                        {license.attributes.uses || 0}
-                        {license.attributes.maxUses ? (
-                          <span className="text-muted-foreground"> / {license.attributes.maxUses}</span>
-                        ) : ''}
-                      </span>
+                      {(() => {
+                        const seats = licenseSeats(license)
+                        return (
+                          <span
+                            className={`tabular-nums ${seats.full ? 'font-medium text-amber-600 dark:text-amber-400' : ''}`}
+                            title={seats.max === null ? 'Machines in use (no limit)' : seats.full ? 'Every seat is in use' : 'Machines in use / seat limit'}
+                          >
+                            {formatSeats(seats)}
+                          </span>
+                        )
+                      })()}
                     </TableCell>
                     <TableCell>
                       {license.attributes.expiry
