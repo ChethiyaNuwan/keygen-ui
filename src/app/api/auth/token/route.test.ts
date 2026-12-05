@@ -17,6 +17,8 @@ beforeEach(() => {
   fetchMock.mockResolvedValue({ status: 204 })
   process.env.NEXT_PUBLIC_KEYGEN_API_URL = 'http://keygen-web:3000/v1'
   process.env.KEYGEN_INTERNAL_HOST = 'license.example.com'
+  process.env.NEXT_PUBLIC_KEYGEN_SINGLEPLAYER = 'true'
+  delete process.env.NEXT_PUBLIC_KEYGEN_ACCOUNT_ID
   vi.resetModules()
 })
 
@@ -57,6 +59,16 @@ describe('DELETE /api/auth/token (sign out)', () => {
     expect(init).toMatchObject({ method: 'DELETE', headers: { Authorization: 'Bearer admin-abc', Host: 'license.example.com', 'X-Forwarded-Proto': 'https' } })
     expect(cookieSet(res, 'keygen_session')).toMatch(/Max-Age=0/)
     expect(cookieSet(res, 'keygen_session_id')).toMatch(/Max-Age=0/)
+  })
+
+  it('revokes under the account in multiplayer mode', async () => {
+    process.env.NEXT_PUBLIC_KEYGEN_SINGLEPLAYER = 'false'
+    process.env.NEXT_PUBLIC_KEYGEN_ACCOUNT_ID = 'acct-1'
+    jar.keygen_session = 'admin-abc'
+    jar.keygen_session_id = 'tok-1'
+    const { DELETE } = await import('./route')
+    await DELETE()
+    expect(fetchMock.mock.calls[0][0]).toBe('http://keygen-web:3000/v1/accounts/acct-1/tokens/tok-1')
   })
 
   it('still signs out when Keygen cannot be reached', async () => {
