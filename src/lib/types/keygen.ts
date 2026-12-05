@@ -79,7 +79,6 @@ export interface User extends KeygenResource {
     // user_serializer.rb has no downcasing block, and User#status returns
     // uppercase symbols (:ACTIVE/:INACTIVE/:BANNED).
     status: 'ACTIVE' | 'INACTIVE' | 'BANNED';
-    banned?: boolean; // Legacy property for backward compatibility
     lastSignedInAt?: string;
     created: string;
     updated: string;

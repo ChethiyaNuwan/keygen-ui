@@ -64,6 +64,11 @@ import { ConfirmDialog } from '@/components/shared/confirm-dialog'
 
 const SEARCH_DEBOUNCE_MS = 300
 
+// Keygen sends no banned flag on a user, only status (ACTIVE, INACTIVE or
+// BANNED); reading attributes.banned showed banned users as active and never
+// offered Unban.
+const isBanned = (user: User) => user.attributes.status === 'BANNED'
+
 export function UserManagement() {
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('all')
@@ -165,7 +170,7 @@ export function UserManagement() {
 
   const handleBanUser = (user: User) => {
     setPendingUser(user)
-    setPendingAction(user.attributes.banned ? 'unban' : 'ban')
+    setPendingAction(isBanned(user) ? 'unban' : 'ban')
     setConfirmBanOpen(true)
   }
 
@@ -387,10 +392,10 @@ export function UserManagement() {
                     </TableCell>
                     <TableCell>
                       <StatusBadge
-                        tone={getBannedTone(user.attributes.banned || false)}
-                        icon={getStatusIcon(user.attributes.banned || false)}
+                        tone={getBannedTone(isBanned(user))}
+                        icon={getStatusIcon(isBanned(user))}
                       >
-                        {user.attributes.banned ? 'Banned' : 'Active'}
+                        {isBanned(user) ? 'Banned' : 'Active'}
                       </StatusBadge>
                     </TableCell>
                     <TableCell>
@@ -424,7 +429,7 @@ export function UserManagement() {
                             Edit User
                           </DropdownMenuItem>
                           <DropdownMenuItem onClick={() => handleBanUser(user)}>
-                            {user.attributes.banned ? (
+                            {isBanned(user) ? (
                               <>
                                 <CheckCircle className="mr-2 h-4 w-4" />
                                 Unban User
