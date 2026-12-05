@@ -349,12 +349,15 @@ export function LicenseManagement() {
         </Card>
         <Card>
           <CardHeader className="flex min-h-[3.25rem] flex-row items-start justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Active</CardTitle>
+            <CardTitle className="text-sm font-medium">In use</CardTitle>
             <Activity className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{accountStats.loading ? '...' : accountStats.active}</div>
-            <p className="text-xs text-muted-foreground">Currently active licenses</p>
+            {/* Keygen's ACTIVE filter: created, validated or checked out in the
+                last 90 days. It is not the ACTIVE status, so it includes
+                expired and suspended licenses that are still being used. */}
+            <p className="text-xs text-muted-foreground">Created or used in the last 90 days</p>
           </CardContent>
         </Card>
         <Card>
