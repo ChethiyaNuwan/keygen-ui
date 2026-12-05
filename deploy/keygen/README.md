@@ -168,16 +168,28 @@ S3/R2 later = repoint the `AWS_*` values.
 
 ## Upgrades
 
+The Keygen image is pinned in `docker-compose.yml` (`x-keygen-image`,
+currently `keygen/api:v1.7.5`) rather than floating on `latest`, so a
+`docker compose pull` never swaps the API under a running install. To
+upgrade, back up first (see below), then change that one tag and:
+
 ```sh
-docker compose pull                # pulls a newer keygen/api image; keygen-ui rebuilds from source
+docker compose pull                # fetches the new keygen/api tag
 docker compose build keygen-ui     # if you've changed dashboard code
-docker compose run --rm keygen-web release   # run pending DB migrations — NOT `migrate`;
-                                       # the image's entrypoint only recognizes
-                                       # "release" for this (bundle exec rails
-                                       # db:migrate), confirmed against its
-                                       # actual entrypoint script.
 docker compose up -d
 ```
+
+Migrations need no manual step: `keygen-migrate` runs `release` (the
+image's name for `rails db:migrate`; `migrate` itself is not recognized) on
+every start, after `keygen-setup` and before `keygen-web`/`keygen-worker`,
+and is a no-op when the schema is already current. If it fails, the web and
+worker stay down rather than boot against a half-migrated database; see
+`docker logs keygen-migrate`.
+
+Tested: an install created on `v1.6` came up on `v1.7.5` with its 6 new
+migrations applied and its licenses intact (a license suspended before the
+upgrade reinstated and renewed afterwards); a fresh install on `v1.7.5` runs
+none.
 
 ## Backup
 
