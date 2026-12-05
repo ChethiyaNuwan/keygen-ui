@@ -23,16 +23,19 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { KeyRound, MoreVertical, RefreshCcw, Trash2, Copy, ShieldAlert } from 'lucide-react'
+import { KeyRound, MoreVertical, RefreshCcw, Trash2, Copy, ShieldAlert, LogOut } from 'lucide-react'
 import { toast } from 'sonner'
 import { handleLoadError, handleCrudError } from '@/lib/utils/error-handling'
 import { formatDateTime } from '@/lib/utils/format'
 import { ConfirmDialog } from '@/components/shared/confirm-dialog'
 import { TableSkeleton } from '@/components/shared/table-skeleton'
 import { EmptyState } from '@/components/shared/empty-state'
+import { otherSessionTokens } from '@/lib/auth/sessions'
+import { useAuth } from '@/lib/auth/context'
 
 export function TokenManagement() {
   const api = getKeygenApi()
+  const { logout } = useAuth()
   const [tokens, setTokens] = useState<Token[]>([])
   const [loading, setLoading] = useState(true)
   const [newSecret, setNewSecret] = useState<string | null>(null)
@@ -40,6 +43,10 @@ export function TokenManagement() {
   const [revokeConfirmOpen, setRevokeConfirmOpen] = useState(false)
   const [pendingToken, setPendingToken] = useState<Token | null>(null)
   const [revoking, setRevoking] = useState(false)
+  // This browser's session token, so it is marked and kept
+  const [currentTokenId, setCurrentTokenId] = useState<string | null>(null)
+  const [signOutOthersOpen, setSignOutOthersOpen] = useState(false)
+  const [signingOutOthers, setSigningOutOthers] = useState(false)
 
   const loadTokens = useCallback(async () => {
     try {
@@ -56,6 +63,40 @@ export function TokenManagement() {
   useEffect(() => {
     loadTokens()
   }, [loadTokens])
+
+  useEffect(() => {
+    fetch('/api/auth/token')
+      .then((r) => r.json())
+      .then((body: { tokenId?: string | null }) => setCurrentTokenId(body.tokenId ?? null))
+      .catch(() => {}) // without it, sign-out-others stays off
+  }, [])
+
+  const otherSessions = otherSessionTokens(tokens, currentTokenId)
+
+  // Pages through every token, not just the 100 shown: an account that
+  // signed in before session tokens expired can have hundreds.
+  const signOutOtherSessions = async () => {
+    setSigningOutOthers(true)
+    try {
+      const all: Token[] = []
+      for (let page = 1; ; page++) {
+        const res = await api.tokens.list({ page: { size: 100, number: page } })
+        all.push(...(res.data || []))
+        if (!res.data || res.data.length < 100) break
+      }
+      const targets = otherSessionTokens(all, currentTokenId)
+      const results = await Promise.allSettled(targets.map((t) => api.tokens.revoke(t.id)))
+      const failed = results.filter((r) => r.status === 'rejected').length
+      if (failed === 0) toast.success(`Signed out ${targets.length} other session${targets.length === 1 ? '' : 's'}`)
+      else toast.error(`${failed} of ${targets.length} sessions could not be signed out`)
+      setSignOutOthersOpen(false)
+      await loadTokens()
+    } catch (error: unknown) {
+      handleCrudError(error, 'delete', 'Token', { customMessage: 'Failed to sign out other sessions' })
+    } finally {
+      setSigningOutOthers(false)
+    }
+  }
 
   const handleRegenerate = async (token: Token) => {
     try {
@@ -84,6 +125,10 @@ export function TokenManagement() {
     try {
       setRevoking(true)
       await api.tokens.revoke(pendingToken.id)
+      if (pendingToken.id === currentTokenId) {
+        logout() // this browser's token is gone
+        return
+      }
       toast.success('Token revoked')
       setRevokeConfirmOpen(false)
       setPendingToken(null)
@@ -110,8 +155,17 @@ export function TokenManagement() {
         </CardTitle>
         <CardDescription>
           Account-wide tokens. Revoking one immediately stops anything still using it; regenerating
-          issues a new secret and invalidates the old one.
+          issues a new secret and invalidates the old one. Each dashboard sign-in has its own
+          &ldquo;Keygen UI Session&rdquo; token.
         </CardDescription>
+        {otherSessions.length > 0 && (
+          <div>
+            <Button variant="outline" size="sm" onClick={() => setSignOutOthersOpen(true)}>
+              <LogOut className="mr-1 h-3.5 w-3.5" />
+              Sign out other sessions ({otherSessions.length}{tokens.length >= 100 ? '+' : ''})
+            </Button>
+          </div>
+        )}
       </CardHeader>
       <CardContent className="space-y-4">
         {newSecret && (
@@ -159,6 +213,9 @@ export function TokenManagement() {
                 <TableRow key={token.id}>
                   <TableCell>
                     {token.attributes.name || <span className="text-muted-foreground italic">Unnamed</span>}
+                    {token.id === currentTokenId && (
+                      <Badge variant="secondary" className="ml-2">This session</Badge>
+                    )}
                   </TableCell>
                   <TableCell>
                     <Badge variant="outline">{token.attributes.kind}</Badge>
@@ -177,7 +234,8 @@ export function TokenManagement() {
                         <DropdownMenuSeparator />
                         <DropdownMenuItem
                           onClick={() => handleRegenerate(token)}
-                          disabled={regenerating === token.id}
+                          // A new secret would not reach this browser's cookie
+                          disabled={regenerating === token.id || token.id === currentTokenId}
                         >
                           <RefreshCcw className="mr-2 h-4 w-4" />
                           {regenerating === token.id ? 'Regenerating...' : 'Regenerate'}
@@ -202,14 +260,27 @@ export function TokenManagement() {
         onOpenChange={setRevokeConfirmOpen}
         title="Revoke this token?"
         description={
-          pendingToken
-            ? `Anything using "${pendingToken.attributes.name || 'this token'}" will stop working immediately. This cannot be undone.`
-            : ''
+          pendingToken?.id === currentTokenId
+            ? 'This is the session you are signed in with: revoking it signs you out here.'
+            : pendingToken
+              ? `Anything using "${pendingToken.attributes.name || 'this token'}" will stop working immediately. This cannot be undone.`
+              : ''
         }
         confirmLabel="Revoke"
         destructive
         loading={revoking}
         onConfirm={confirmRevoke}
+      />
+
+      <ConfirmDialog
+        open={signOutOthersOpen}
+        onOpenChange={setSignOutOthersOpen}
+        title="Sign out other sessions?"
+        description="Revokes every dashboard sign-in token except this one: other browsers are signed out at their next request. API tokens you created are not touched."
+        confirmLabel="Sign out others"
+        destructive
+        loading={signingOutOthers}
+        onConfirm={signOutOtherSessions}
       />
     </Card>
   )

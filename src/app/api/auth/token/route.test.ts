@@ -20,6 +20,23 @@ beforeEach(() => {
   vi.resetModules()
 })
 
+describe('GET /api/auth/token', () => {
+  it('says a session exists and gives its token id, never the token', async () => {
+    jar.keygen_session = 'admin-abc'
+    jar.keygen_session_id = 'tok-1'
+    const { GET } = await import('./route')
+    const body = await (await GET()).json()
+    expect(body).toEqual({ hasToken: true, tokenId: 'tok-1' })
+    expect(JSON.stringify(body)).not.toContain('admin-abc')
+  })
+
+  it('gives no id without a session', async () => {
+    jar.keygen_session_id = 'tok-1'
+    const { GET } = await import('./route')
+    expect(await (await GET()).json()).toEqual({ hasToken: false, tokenId: null })
+  })
+})
+
 describe('POST /api/auth/token', () => {
   it('keeps the token and its id in 7-day httpOnly cookies', async () => {
     const { POST } = await import('./route')

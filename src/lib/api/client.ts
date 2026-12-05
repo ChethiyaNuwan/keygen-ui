@@ -41,6 +41,8 @@ export interface KeygenClientConfig {
 
 /** How long a dashboard sign-in lasts; the session cookie uses the same. */
 export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
+/** The name every dashboard sign-in gives its Keygen token. */
+export const SESSION_TOKEN_NAME = 'Keygen UI Session';
 
 export class KeygenClient {
   private config: KeygenClientConfig;
@@ -343,7 +345,7 @@ export class KeygenClient {
         data: {
           type: 'tokens',
           attributes: {
-            name: 'Keygen UI Session',
+            name: SESSION_TOKEN_NAME,
             expiry: new Date(Date.now() + ttlSeconds * 1000).toISOString(),
           },
         },
