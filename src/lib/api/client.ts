@@ -39,6 +39,9 @@ export interface KeygenClientConfig {
   singleplayer?: boolean;
 }
 
+/** How long a dashboard sign-in lasts; the session cookie uses the same. */
+export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
+
 export class KeygenClient {
   private config: KeygenClientConfig;
 
@@ -99,8 +102,9 @@ export class KeygenClient {
       ...headers,
     };
 
-    // Add authentication if token is available
-    if (this.config.token) {
+    // Add the session token unless the caller sent its own credentials
+    // (signing in sends Basic auth; a stale token must not replace it).
+    if (this.config.token && !requestHeaders.Authorization) {
       requestHeaders.Authorization = `Bearer ${this.config.token}`;
     }
 
@@ -319,6 +323,46 @@ export class KeygenClient {
       detail: 'Failed to retrieve token from authentication response',
       code: ERROR_CODES.AUTH_FAILED
     });
+  }
+
+  /**
+   * Sign in for a dashboard session: a token that expires after `ttlSeconds`
+   * (default 7 days, the session cookie's lifetime) rather than never, and
+   * whose id is returned so signing out can revoke it. Without both, every
+   * sign-in left behind an admin token valid forever.
+   */
+  async createSession(
+    email: string,
+    password: string,
+    ttlSeconds = SESSION_TTL_SECONDS,
+  ): Promise<{ token: string; id: string }> {
+    const response = await this.request<{ id: string; attributes: { token: string } }>('/tokens', {
+      method: 'POST',
+      headers: { Authorization: `Basic ${toBase64(`${email}:${password}`)}` },
+      body: {
+        data: {
+          type: 'tokens',
+          attributes: {
+            name: 'Keygen UI Session',
+            expiry: new Date(Date.now() + ttlSeconds * 1000).toISOString(),
+          },
+        },
+      },
+    });
+
+    const token = response.data?.attributes?.token;
+    const id = response.data?.id;
+    if (!token || !id) {
+      throw new KeygenApiError({
+        message: 'Authentication Failed',
+        status: 401,
+        title: 'Authentication Failed',
+        detail: 'Failed to retrieve token from authentication response',
+        code: ERROR_CODES.AUTH_FAILED
+      });
+    }
+    this.setToken(token);
+    return { token, id };
   }
 
   /**

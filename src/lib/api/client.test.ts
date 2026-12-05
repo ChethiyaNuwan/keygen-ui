@@ -70,3 +70,28 @@ describe('KeygenClient list counts', () => {
     expect((await client(true).request('licenses')).meta).toEqual({ count: 3 })
   })
 })
+
+describe('KeygenClient.createSession', () => {
+  it('signs in with an expiring token and returns its id', async () => {
+    const f = respond(201, { data: { id: 'tok-1', attributes: { token: 'admin-abc' } } })
+    vi.stubGlobal('fetch', f)
+    const before = Date.now()
+    const session = await client(true).createSession('a@b.c', 'pw', 3600)
+    expect(session).toEqual({ token: 'admin-abc', id: 'tok-1' })
+    const [, init] = f.mock.calls[0]
+    expect(init.headers.Authorization).toBe(`Basic ${btoa('a@b.c:pw')}`)
+    const { expiry, name } = JSON.parse(init.body).data.attributes
+    expect(name).toBe('Keygen UI Session')
+    const ttl = new Date(expiry).getTime() - before
+    expect(ttl).toBeGreaterThan(3590_000)
+    expect(ttl).toBeLessThanOrEqual(3600_000 + 1000)
+  })
+
+  it('defaults to a 7-day session, the cookie lifetime', async () => {
+    const f = respond(201, { data: { id: 't', attributes: { token: 'x' } } })
+    vi.stubGlobal('fetch', f)
+    await client(true).createSession('a@b.c', 'pw')
+    const { expiry } = JSON.parse(f.mock.calls[0][1].body).data.attributes
+    expect(Math.round((new Date(expiry).getTime() - Date.now()) / 86_400_000)).toBe(7)
+  })
+})

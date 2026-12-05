@@ -77,6 +77,14 @@ export class KeygenApi {
   }
 
   /**
+   * Sign in for a dashboard session: an expiring token, plus its id so
+   * signing out can revoke it.
+   */
+  async createSession(email: string, password: string): Promise<{ token: string; id: string }> {
+    return this.client.createSession(email, password);
+  }
+
+  /**
    * Set authentication token
    */
   setToken(token: string): void {
