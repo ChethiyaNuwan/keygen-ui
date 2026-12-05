@@ -23,6 +23,7 @@ import { formatDateTime } from '@/lib/utils/format'
 import { StatusBadge, StatusTone } from '@/components/shared/status-badge'
 import { TableSkeleton } from '@/components/shared/table-skeleton'
 import { EmptyState } from '@/components/shared/empty-state'
+import { isNotFoundError } from '@/lib/utils/error-guards'
 import { RequestLogDetailsSheet } from './request-log-details-sheet'
 
 const PAGE_SIZE = 25
@@ -54,6 +55,11 @@ export function LogManagement() {
   const [selectedRequestLog, setSelectedRequestLog] = useState<RequestLog | null>(null)
   const [detailsOpen, setDetailsOpen] = useState(false)
 
+  // Event and request logs are Keygen Enterprise features: Community
+  // Edition does not route those endpoints at all and answers 404. That is
+  // expected, not an error worth a toast on every visit.
+  const [logsUnavailable, setLogsUnavailable] = useState(false)
+
   const loadEventLogs = useCallback(async () => {
     try {
       setEventLoading(true)
@@ -69,7 +75,8 @@ export function LogManagement() {
       setEventLogs(response.data || [])
       setEventTotalCount(response.meta?.count ?? 0)
     } catch (error: unknown) {
-      handleLoadError(error, 'event logs')
+      if (isNotFoundError(error)) setLogsUnavailable(true)
+      else handleLoadError(error, 'event logs')
     } finally {
       setEventLoading(false)
     }
@@ -90,7 +97,8 @@ export function LogManagement() {
       setRequestLogs(response.data || [])
       setRequestTotalCount(response.meta?.count ?? 0)
     } catch (error: unknown) {
-      handleLoadError(error, 'request logs')
+      if (isNotFoundError(error)) setLogsUnavailable(true)
+      else handleLoadError(error, 'request logs')
     } finally {
       setRequestLoading(false)
     }
@@ -218,9 +226,11 @@ export function LogManagement() {
                     <EmptyState
                       icon={History}
                       colSpan={3}
-                      title="No event logs found"
+                      title={logsUnavailable ? 'Event logs need Keygen Enterprise' : 'No event logs found'}
                       description={
-                        eventDateStart || eventDateEnd
+                        logsUnavailable
+                          ? 'This Keygen server (Community Edition) does not record event logs.'
+                          : eventDateStart || eventDateEnd
                           ? 'Try adjusting the date range'
                           : 'Account activity will appear here as it happens'
                       }
@@ -346,9 +356,11 @@ export function LogManagement() {
                     <EmptyState
                       icon={Activity}
                       colSpan={6}
-                      title="No request logs found"
+                      title={logsUnavailable ? 'Request logs need Keygen Enterprise' : 'No request logs found'}
                       description={
-                        requestDateStart || requestDateEnd
+                        logsUnavailable
+                          ? 'This Keygen server (Community Edition) does not record request logs.'
+                          : requestDateStart || requestDateEnd
                           ? 'Try adjusting the date range'
                           : 'API requests will appear here as they happen'
                       }
